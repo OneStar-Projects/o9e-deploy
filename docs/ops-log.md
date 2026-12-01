@@ -2613,3 +2613,18 @@ docker exec o9e-nginx nginx -s reload     # 回滚同样要 reload
 - 部署：`TARGETS=cosl-ecs1 --deploy -y`，各跳 sha256 一致、load 末层 digest 一致 ✓；旧镜像(#53 48fda7bf6)打标签 `v911-ci-bak-20261127`；o9e 重建 healthy + nginx reload；topo-studio ecs1 本机 `compose up -d --no-deps topo-studio` + nginx -t && reload。
 - 生产复验（管理员令牌）：4.2 /api/ DELETE/PUT/PATCH→404、TRACE→405、静态 PUT→405 ✓；4.1 list ES-1/VM-1 密码空 ✓；**desc ES-1 basic_auth(user=elastic) 密码脱敏成空 ✓（客户复测的点闭环）**；通知媒介 COSL-Email/Email SMTP password=******、**阿里云 Voice/SMS AccessKeyId/AccessKeySecret=****** ✓（补遗生效）**。
 - 传输包已删；回滚锚点 `v911-ci-bak-20261127`。
+
+## 2026-12-02　ecs1 业务状态补齐上线配置：VM-1 写地址 + 求值器心跳告警（DHCP 业务告警恢复生效）
+- 现象：DHCP 业务服务「状态逻辑 → 业务告警」已开启并保存（通知规则「瑞禧测试」），但没有生成「业务状态·DHCP」托管规则，告警发不出。
+- 根因：VM-1 数据源 `settings` 为空，**没有写地址**。求值器（alert/bizstatus/sched）写地址为空时只算状态、不写时序、不建托管规则，且**日志不报错**；
+  `biz_service_status`、`biz_status_evaluator_heartbeat` 均 0 条。业务墙状态正常显示是前端实时计算，掩盖了问题。
+  属上线配置遗漏：`n9e/docs/design/biz-func-monitor/05-上线与验收清单.md` 第 1 项（写地址）、第 6 项（心跳告警）当初未做。不是代码缺陷。
+- 核对清单其余项：VM-1 查询地址 `http://victoriametrics:8428/` ✓；关联告警引擎集群 `default` 与在线引擎（4 个）一致 ✓；
+  `[Center.BizStatus]` 未配，VM-1 id=1 用默认值即可 ✓。
+- 处理（管理员令牌走 API）：
+  1. VM-1 `settings.write_addr = http://victoriametrics:8428/api/v1/write`（与 `[[Pushgw.Writers]]` 同址），desc→upsert，其余字段不变；
+     当前镜像不含 653e1f5c6（编辑数据源刷新 updated_at），手动 `UPDATE datasource SET updated_at=now() WHERE id=1` 让缓存重载；
+  2. 新建告警规则 id=77「业务状态求值器心跳中断」：`absent_over_time(biz_status_evaluator_heartbeat[5m])`，1 级，Default 组，通知规则 1「alert」。
+- 验证：1 分钟内心跳出现、`biz_service_status` 25 条（25 个业务服务）；托管规则 id=76「业务状态·DHCP」由 bizstatus 自动生成
+  （严重 1 级 / 异常 2 级，通知规则 2，备注「测试一下」）。所有业务服务的状态历史（可用率曲线）从此开始记录。
+- 后续：前端在「业务告警」开关处检测写入未开启并提示（n9e 代码改动，随下次镜像发版）。
