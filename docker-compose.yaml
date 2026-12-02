@@ -86,6 +86,8 @@ services:
       - "--loggerTimezone=Asia/Shanghai"
       # 默认 30s:即时查询看不到最近 30 秒的样本,告警引擎因此固定晚约 30 秒触发(告警及时性考核要求 ≤1.2 倍采集周期)
       - "--search.latencyOffset=${VM_LATENCY_OFFSET:-1s}"
+      # 现场约 40 万活跃序列,默认上限 30 万会让'列全部指标名'(即时查询/挑指标)报 exceeds 300000;留约 1.5 倍头寸
+      - "--search.maxUniqueTimeseries=${VM_MAX_UNIQUE_SERIES:-600000}"
     volumes:
       - vm-data:/vm-data
     networks: [n9e]
