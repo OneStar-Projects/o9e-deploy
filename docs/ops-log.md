@@ -2628,3 +2628,16 @@ docker exec o9e-nginx nginx -s reload     # 回滚同样要 reload
 - 验证：1 分钟内心跳出现、`biz_service_status` 25 条（25 个业务服务）；托管规则 id=76「业务状态·DHCP」由 bizstatus 自动生成
   （严重 1 级 / 异常 2 级，通知规则 2，备注「测试一下」）。所有业务服务的状态历史（可用率曲线）从此开始记录。
 - 后续：前端在「业务告警」开关处检测写入未开启并提示（n9e 代码改动，随下次镜像发版）。
+
+## 2026-12-02　部署 #60（756d9e626）到 ecs1 —— 配置同步表单简化/时长输入、HTTP 拨测超时改时长、SNMP 模板去凭据
+- 镜像 OneIT-n9e-image-v911 #60，源 756d9e626：含编辑页说明分层（一句话提示 + 「?」看全文、** 记号渲染）、短字段 320px 排版、时长字段改可选可输入（f47279c55/8aa4e1e96）、
+  资源抽屉配置页防横向滚动、HTTP 拨测「超时」string→duration、SNMP v3 说明去掉现场凭据；另含 n9e-63 的 1cf5f84a2（k8s Pod 层错误日志/连接池超时两列）。
+- 部署：`TARGETS=cosl-ecs1 --deploy -y`，ecs1 收包 sha256 一致、load 末层 digest 一致 ✓；回滚锚点 `v911-ci-bak-20261202`；o9e 重建 healthy + nginx reload；
+  topo-studio 用 ecs1 `/tmp/topo-up.sh`（compose up -d --no-deps topo-studio + nginx -t && reload）更新到新镜像 healthy。
+- kubernetes 插件：ecs1 DB 里 12-01 热补的 1.1.0 与本镜像文件 checksum 一致，loader 跳过不覆盖（n9e-63 核对）。**以后从不含 3d95a5ca6 的分支打镜像部署会把它覆盖回旧版，collect_app 静默失效。**
+- 回归（改在 2.13 上跑，工具留存 `kylin@10.185.2.13:~/drilltest`，见其 README.txt；token 用完即删）：14 项全过 ——
+  version 200；78 台主机 75 台 2 分钟内有心跳、3 台从未上报（部署前即如此）；模板 response_timeout=duration、SNMP 无凭据字样；
+  首页/主机/当前告警/配置同步/监控资源页落地正常、零脚本异常；HTTP 拨测实例 813 编辑页「超时」为 320px 时长输入，500ms 合法、abc 提示（未保存）；无 ** 露出。
+- 渗透 4.2：`/api/n9e/datasource/list` PUT/PATCH→404、TRACE→405、**DELETE→405**（nginx 现有临时合规规则「全局拦 DELETE」，会禁掉 UI 删除操作，非本次改动）。
+- 坑：部署中途本地 3334 SOCKS 隧道静默断（端口仍在 LISTEN，curl 000），139 aTrust 与 139→ecs1:22 均正常；杀端口进程重开即恢复。
+- 本次传输包已删；`o9e-v911-ci-be729bb.tar.gz`（11-27 遗留，173M）仍在 /home/kylin。
