@@ -2654,3 +2654,15 @@ docker exec o9e-nginx nginx -s reload     # 回滚同样要 reload
   → 新建 4 条「网络设备上联/聚合端口断开」2 级（Trunk/Aggregation/万兆以上，2793 口；判据改为「当前断开且 24h 内正常过」）→ 确认待发仅 2 条真实故障后重新启用。
   复测：重新启用后 10 分钟仅 1 封（天津 Eth-Trunk1，真实）。
 - 仪表盘检查：26 个中 16 个全有数据；Oracle/Redis 无对应采集；NodeExporter 版机器常用指标与现场 Categraf 不符；燕郊组「网络交换机监控大盘」为坏副本；华为网络设备详情 2/14 待查。
+
+## 2026-12-03　部署 #61（931dbf936）到 ecs1 —— 告警详情改版 + 机房监控 relabel/侧栏/bizstatus golden
+- 镜像 OneIT-n9e-image-v911 #61，源 931dbf936：含 9707213b2（告警详情分三块+「更多信息」折叠、空字段不占行、标签精简、触发值翻译、状态中文；
+  SNMP 告警规则 relabel 后不再把设备 IP 当采集机），以及 8042b3d08/2ba2ead76（机房监控）、0f0dbce64（侧栏）、50bc51fe7（bizstatus golden）。部署前已知会 n9e-63/n9e-1e，均无异议。
+- 部署：前两次 `--deploy -y` 在 1/6 预检静默退出（92/139 ssh 偶发慢撞 ConnectTimeout=15 + pipefail，未触及 ecs1）；第三次成功。
+  各跳 sha256 一致、load 末层 digest 一致 ✓；回滚锚点 `v911-ci-bak-20261203`；o9e 重建 healthy + nginx reload；topo-studio `/tmp/topo-up.sh` 更新 healthy。
+  o9e-vm 未动（n9e-1e 同日加了 maxUniqueTimeseries，见 8735931）。传输包已删。
+- 回归（2.13 `~/drilltest/regress-ecs1.mjs`，新增告警详情项）：19 项中 18 过 ——
+  首页/version 200、/metrics 403、/topo-studio/ 401；nginx 2 分钟无上游错误；4.2 PUT/PATCH→404、TRACE/DELETE→405；
+  告警详情（活跃 SNMP 告警 638631）分三块、更多信息折叠、无英文状态，识别对象「网络设备 YoujiXinlou-S23-D002(215)(10.188.233.213)、接口 GigabitEthernet1/0/20」不再带「采集机 <设备 IP>」，触发值 down（2.00）。
+  未过 1 项：115 台主机 114 台在线，WIN-F1TIOGEVN31（燕郊）最后心跳 12-02 14:10 UTC，早于部署约 11.5h，与部署无关，待查该机 agent。
+- n9e-1e 复核：VM 参数仍在、查询联通、快捷视图维度原样，无回退。
